@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Blooming Bouquet</title>
+<style>
+  :root{
+    --ink:#f3ead8;
+    --gold:#d8b26a;
+  }
+  html,body{
+    margin:0; padding:0; height:100%;
+    background: radial-gradient(ellipse at 50% 20%, #10131f 0%, #05050a 70%);
+    overflow:hidden;
+    font-family: 'Georgia', 'Iowan Old Style', serif;
+  }
+  #stage{
+    position:relative;
+    width:100%; height:100vh;
+    display:flex; align-items:center; justify-content:center;
+  }
+  #stars{ position:absolute; inset:0; }
+  .star{
+    position:absolute; border-radius:50%; background:#fff;
+    animation: twinkle linear infinite;
+  }
+  @keyframes twinkle{
+    0%,100%{ opacity:.15; }
+    50%{ opacity:1; }
+  }
+  svg#bouquet{
+    width:min(92vw, 560px);
+    height:auto;
+    display:block;
+    filter: drop-shadow(0 0 30px rgba(216,178,106,0.06));
+  }
+  .stem{
+    fill:none;
+    stroke:#2e4a2a;
+    stroke-width:5;
+    stroke-linecap:round;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  .stem.grow{
+    animation: drawStem .65s cubic-bezier(.3,.7,.2,1) forwards;
+  }
+  @keyframes drawStem{
+    to{ stroke-dashoffset:0; }
+  }
+  .leaf{
+    fill:#33532e;
+    opacity:0;
+    transform-origin: center;
+    transform: scale(0);
+  }
+  .leaf.show{
+    animation: leafPop .6s ease-out forwards;
+  }
+  @keyframes leafPop{
+    to{ opacity:1; transform:scale(1); }
+  }
+  .flowerhead{
+    opacity:0;
+    transform: scale(0) rotate(-25deg);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .flowerhead.bloom{
+    animation: bloom .55s cubic-bezier(.2,1.4,.4,1) forwards;
+  }
+  @keyframes bloom{
+    0%{ opacity:0; transform: scale(0) rotate(-25deg); }
+    70%{ opacity:1; transform: scale(1.08) rotate(2deg); }
+    100%{ opacity:1; transform: scale(1) rotate(0deg); }
+  }
+  #message{
+    position:absolute;
+    bottom: 4%;
+    left:50%;
+    transform: translateX(-50%);
+    text-align:center;
+    color: var(--gold);
+    opacity:0;
+    width: 88%;
+    max-width: 520px;
+    letter-spacing:.3px;
+    transition: opacity 1.6s ease;
+  }
+  #message.show{ opacity:1; }
+  #message p{
+    font-size: clamp(14px, 2.6vw, 18px);
+    font-style: italic;
+    margin: 0 0 8px 0;
+  }
+  #message .heart{
+    font-size:14px;
+    opacity:.8;
+  }
+  #skip{
+    position:absolute;
+    top:16px; right:18px;
+    color:#8a8570;
+    background:none;
+    border:1px solid #4a4636;
+    padding:6px 12px;
+    border-radius:20px;
+    font-family:inherit;
+    font-size:12px;
+    cursor:pointer;
+    opacity:.55;
+    transition:opacity .2s;
+    z-index:5;
+  }
+  #skip:hover{ opacity:1; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="stars"></div>
+  <svg id="bouquet" viewBox="0 0 480 680" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="message">
+    <p id="msgText">I made this because some things are easier to say in flowers.</p>
+    <div class="heart">&#10084;</div>
+  </div>
+</div>
+<button id="skip">skip animation</button>
+
+<script>
+/* ============ EDIT YOUR MESSAGE HERE ============ */
+const MESSAGE = "New York has you today, but every one of these is me thinking of you.";
+/* ================================================= */
+document.getElementById('msgText').textContent = MESSAGE;
+
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById('bouquet');
+const BASE = {x:240, y:645}; // where all stems originate
+
+function el(tag, attrs, parent){
+  const e = document.createElementNS(NS, tag);
+  for(const k in attrs) e.setAttribute(k, attrs[k]);
+  if(parent) parent.appendChild(e);
+  return e;
+}
+
+// petal path pointing "up" from origin (0,0), tip at (0,-len)
+function petalPath(len, width, pointed){
+  const w = width/2;
+  if(pointed){
+    return `M0,0 C ${-w},${-len*0.28} ${-w*0.55},${-len*0.82} 0,${-len} `+
+           `C ${w*0.55},${-len*0.82} ${w},${-len*0.28} 0,0 Z`;
+  }
+  return `M0,0 C ${-w},${-len*0.55} ${-w*0.75},${-len} 0,${-len} `+
+         `C ${w*0.75},${-len} ${w},${-len*0.55} 0,0 Z`;
+}
+
+function ring(g, count, len, width, fill, pointed, rotOffset, opacity){
+  for(let i=0;i<count;i++){
+    const angle = rotOffset + i*(360/count);
+    el('path',{
+      d: petalPath(len,width,pointed),
+      fill: fill,
+      opacity: opacity!==undefined?opacity:1,
+      transform:`rotate(${angle})`
+    }, g);
+  }
+}
+
+/* ---------- 10 flower builders (each draws into group g, centered at 0,0) ---------- */
+
+/* color presets for roses & lilies */
+const ROSE_RED    = ['#7d1a2b','#a4233a','#c9314e','#5c1420'];
+const ROSE_PINK   = ['#a8425c','#c85f82','#f0a8bf','#7d2f45'];
+const ROSE_WHITE  = ['#cbb98f','#e8dccb','#faf3e8','#a8926a'];
+const LILY_WHITE  = ['#fbeede','#f6dcc8','#b5651d'];
+const LILY_PINK   = ['#f6cddf','#f0aac8','#c23a6b'];
+const LILY_TIGER  = ['#f2954a','#e8752c','#7a3a10'];
+
+function drawRose(g, scale=1, colors=ROSE_RED){
+  const s=scale;
+  ring(g, 6, 30*s, 22*s, colors[0], true, 15, .95);
+  ring(g, 6, 24*s, 18*s, colors[1], true, 45, .97);
+  ring(g, 5, 17*s, 14*s, colors[2], true, 0, 1);
+  el('circle',{r:4*s, fill:colors[3]}, g);
+}
+function drawTulip(g, scale=1){
+  const s=scale;
+  ring(g, 6, 34*s, 20*s, '#e0577a', true, 0, 1);
+  ring(g, 3, 26*s, 15*s, '#f2879c', true, 60, .95);
+}
+function drawSunflower(g, scale=1){
+  const s=scale;
+  ring(g, 16, 30*s, 9*s, '#f0b429', true, 0, 1);
+  ring(g, 16, 22*s, 7*s, '#f6c945', true, 11.25, .9);
+  const disc = el('circle',{r:13*s, fill:'#4a3418'}, g);
+  for(let i=0;i<26;i++){
+    const a = Math.random()*Math.PI*2, r = Math.random()*11*s;
+    el('circle',{cx:Math.cos(a)*r, cy:Math.sin(a)*r, r:0.9*s, fill:'#2c2010'}, g);
+  }
+}
+function drawDaisy(g, scale=1){
+  const s=scale;
+  ring(g, 14, 26*s, 6*s, '#f7f3ea', false, 0, 1);
+  el('circle',{r:9*s, fill:'#e8b23a'}, g);
+}
+function drawLily(g, scale=1, colors=LILY_WHITE){
+  const s=scale;
+  ring(g, 3, 38*s, 17*s, colors[0], true, 0, 1);
+  ring(g, 3, 34*s, 15*s, colors[1], true, 60, 1);
+  for(let i=0;i<6;i++){
+    const a = i*60 * Math.PI/180;
+    const x2 = Math.sin(a)*20*s, y2 = -Math.cos(a)*20*s;
+    el('line',{x1:0,y1:0,x2:x2,y2:y2, stroke:'#caa15a', 'stroke-width':1.4*s}, g);
+    el('ellipse',{cx:x2, cy:y2, rx:2.4*s, ry:3.4*s, fill:colors[2]}, g);
+  }
+}
+function drawPeony(g, scale=1){
+  const s=scale;
+  ring(g, 8, 26*s, 20*s, '#e9a7bd', false, 0, .9);
+  ring(g, 8, 21*s, 17*s, '#f0bccf', false, 22, .93);
+  ring(g, 7, 16*s, 14*s, '#f6d1de', false, 10, .96);
+  ring(g, 6, 10*s, 10*s, '#fbe4ec', false, 0, 1);
+}
+function drawLotus(g, scale=1){
+  const s=scale;
+  ring(g, 8, 32*s, 16*s, '#e08bab', true, 0, 1);
+  ring(g, 6, 22*s, 12*s, '#f4c3d6', true, 30, 1);
+  el('circle',{r:6*s, fill:'#fbe9f0'}, g);
+}
+function drawDaffodil(g, scale=1){
+  const s=scale;
+  ring(g, 6, 26*s, 15*s, '#f4d35e', true, 0, 1);
+  el('ellipse',{cx:0,cy:0, rx:9*s, ry:10*s, fill:'#e8981a'}, g);
+  el('ellipse',{cx:0,cy:0, rx:6*s, ry:7*s, fill:'#f4ad2b'}, g);
+}
+function drawLavender(g, scale=1){
+  const s=scale;
+  for(let i=0;i<10;i++){
+    const t=i/10;
+    const y = -t*46*s;
+    const w = (1-t*0.8)*6*s;
+    el('ellipse',{cx: (i%2?2:-2)*s, cy:y, rx:w, ry:4*s, fill:'#8467c9', opacity:.9}, g);
+  }
+}
+function drawCosmos(g, scale=1){
+  const s=scale;
+  ring(g, 8, 28*s, 10*s, '#b17bd1', true, 0, 1);
+  el('circle',{r:6*s, fill:'#f4d35e'}, g);
+}
+function drawOrchid(g, scale=1){
+  const s=scale;
+  // 5 slender outer petals
+  ring(g, 5, 27*s, 13*s, '#d9a0cf', true, 0, 1);
+  // larger ruffled lip petal at the bottom
+  const lip = el('path',{
+    d: petalPath(24*s, 22*s, false),
+    fill:'#c766a8',
+    transform:`rotate(180) translate(0,-4)`
+  }, g);
+  el('ellipse',{cx:0, cy:6*s, rx:5*s, ry:4*s, fill:'#8a2f66'}, g);
+  el('circle',{r:3*s, fill:'#f4d35e'}, g);
+}
+function drawCarnation(g, scale=1){
+  const s=scale;
+  ring(g, 10, 20*s, 8*s, '#e85f88', true, 0, .9);
+  ring(g, 10, 16*s, 7*s, '#f085a3', true, 18, .93);
+  ring(g, 8, 12*s, 6*s, '#f7abc1', true, 9, .97);
+  el('circle',{r:3*s, fill:'#d94973'}, g);
+}
+
+/* leaf shape helper along a stem
+   NOTE: positioning (translate/rotate) lives on an outer, non-animated <g>.
+   The animated .leaf element only ever gets scale/opacity applied to it,
+   because CSS `transform` replaces (not composes with) an SVG transform
+   attribute on the same element. */
+function addLeaf(parent, x, y, angleDeg, len, flip){
+  const wrap = el('g',{ transform:`translate(${x},${y}) rotate(${angleDeg})` }, parent);
+  const leaf = el('path',{
+    class:'leaf',
+    d: petalPath(len, len*0.42, true)
+  }, wrap);
+  return leaf;
+}
+
+/* ---------- assemble bouquet: [x,y of head, flower fn, scale] ---------- */
+const flowers = [
+  {x:240,y:130, fn:(g,s)=>drawLily(g,s,LILY_WHITE),  s:1.1},
+  {x:180,y:170, fn:drawTulip,                         s:1.05},
+  {x:305,y:155, fn:drawPeony,                         s:1.2},
+  {x:165,y:255, fn:drawSunflower,                     s:1.1},
+  {x:240,y:235, fn:(g,s)=>drawRose(g,s,ROSE_RED),     s:1.1},
+  {x:300,y:270, fn:(g,s)=>drawLily(g,s,LILY_PINK),    s:0.9},
+  {x:355,y:245, fn:drawLavender,                      s:1.0},
+  {x:140,y:310, fn:drawCosmos,                        s:0.95},
+  {x:200,y:330, fn:drawLotus,                         s:1.1},
+  {x:280,y:345, fn:drawDaisy,                         s:0.95},
+  {x:150,y:395, fn:drawDaffodil,                      s:1.0},
+  {x:235,y:400, fn:drawOrchid,                        s:1.0},
+  {x:325,y:380, fn:drawSunflower,                     s:0.95},
+  {x:180,y:445, fn:(g,s)=>drawRose(g,s,ROSE_WHITE),   s:1.05},
+  {x:130,y:245, fn:drawLavender,                      s:0.9},
+  {x:355,y:315, fn:drawCarnation,                     s:0.95},
+  {x:225,y:465, fn:drawDaisy,                         s:0.95},
+  {x:305,y:445, fn:(g,s)=>drawLily(g,s,LILY_TIGER),   s:1.05},
+  {x:265,y:485, fn:drawTulip,                         s:1.0},
+  {x:200,y:495, fn:(g,s)=>drawRose(g,s,ROSE_PINK),    s:0.95},
+];
+
+// draw stem group behind everything, flower heads on top
+const stemLayer = el('g',{},svg);
+const flowerLayer = el('g',{},svg);
+
+// gives a stem a gentle S-curve instead of a single straight bow
+function curvedStemPath(base, target, curveAmt){
+  const dx = target.x - base.x, dy = target.y - base.y;
+  const len = Math.sqrt(dx*dx + dy*dy) || 1;
+  const nx = -dy/len, ny = dx/len; // unit normal to the base->target line
+  const p1x = base.x + dx*0.33 + nx*curveAmt;
+  const p1y = base.y + dy*0.33 + ny*curveAmt;
+  const p2x = base.x + dx*0.66 - nx*curveAmt*0.65;
+  const p2y = base.y + dy*0.66 - ny*curveAmt*0.65;
+  return `M ${base.x},${base.y} C ${p1x},${p1y} ${p2x},${p2y} ${target.x},${target.y+14}`;
+}
+
+// ---- strict one-at-a-time timing ----
+const STEM_MS  = 650;  // time for the stem to draw itself
+const BLOOM_MS = 550;  // time for the flower to bloom, starts right as stem finishes
+const GAP_MS   = 140;  // brief pause before the next stem starts
+const PER_FLOWER_MS = STEM_MS + BLOOM_MS + GAP_MS;
+
+flowers.forEach((f, i)=>{
+  const curveAmt = (i%2===0? 1:-1) * (10 + Math.random()*14);
+  const d = curvedStemPath(BASE, f, curveAmt);
+  const stem = el('path',{class:'stem', d:d, pathLength:'1'}, stemLayer);
+
+  // a couple of small leaves along the stem
+  const leafPos = 0.4 + Math.random()*0.2;
+  const lx = BASE.x + (f.x-BASE.x)*leafPos;
+  const ly = BASE.y + (f.y-BASE.y)*leafPos;
+  const leafA = addLeaf(stemLayer, lx, ly, -50 + Math.random()*20, 26);
+  const leafB = addLeaf(stemLayer, lx-6, ly+10, 210 + Math.random()*20, 20);
+
+  const headWrap = el('g',{ transform:`translate(${f.x},${f.y})` }, flowerLayer);
+  const head = el('g',{class:'flowerhead'}, headWrap);
+  f.fn(head, f.s);
+
+  const startDelay = i * PER_FLOWER_MS;
+  setTimeout(()=>{ stem.classList.add('grow'); }, startDelay);
+  setTimeout(()=>{ leafA.classList.add('show'); leafB.classList.add('show'); }, startDelay + STEM_MS*0.5);
+  setTimeout(()=>{ head.classList.add('bloom'); }, startDelay + STEM_MS);
+});
+
+const totalTime = (flowers.length * PER_FLOWER_MS)/1000 + 0.6;
+function showMessage(){
+  document.getElementById('message').classList.add('show');
+}
+let msgTimer = setTimeout(showMessage, totalTime*1000);
+
+document.getElementById('skip').addEventListener('click', ()=>{
+  document.querySelectorAll('.stem').forEach(s=>{ s.style.animation='none'; s.style.strokeDashoffset=0; });
+  document.querySelectorAll('.leaf').forEach(l=>{ l.style.animation='none'; l.style.opacity=1; l.style.transform='scale(1)'; });
+  document.querySelectorAll('.flowerhead').forEach(h=>{ h.style.animation='none'; h.style.opacity=1; h.style.transform='scale(1) rotate(0deg)'; });
+  clearTimeout(msgTimer);
+  showMessage();
+});
+
+/* starfield */
+const starsContainer = document.getElementById('stars');
+for(let i=0;i<90;i++){
+  const s = document.createElement('div');
+  s.className='star';
+  const size = Math.random()*2+0.6;
+  s.style.width = size+'px';
+  s.style.height = size+'px';
+  s.style.left = Math.random()*100+'%';
+  s.style.top = Math.random()*100+'%';
+  s.style.animationDuration = (2+Math.random()*4)+'s';
+  s.style.animationDelay = (Math.random()*4)+'s';
+  starsContainer.appendChild(s);
+}
+</script>
+</body>
+</html>
