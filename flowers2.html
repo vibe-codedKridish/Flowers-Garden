@@ -97,9 +97,9 @@
     font-size:14px;
     opacity:.8;
   }
-  #skip{
+  #skip, #nav{
     position:absolute;
-    top:16px; right:18px;
+    top:16px;
     color:#8a8570;
     background:none;
     border:1px solid #4a4636;
@@ -111,8 +111,11 @@
     opacity:.55;
     transition:opacity .2s;
     z-index:5;
+    text-decoration:none;
   }
-  #skip:hover{ opacity:1; }
+  #skip{ right:18px; }
+  #nav{ left:18px; }
+  #skip:hover, #nav:hover{ opacity:1; }
 </style>
 </head>
 <body>
@@ -124,6 +127,7 @@
     <div class="heart">&#10084;</div>
   </div>
 </div>
+<a id="nav" href="canvas.html">painted canvas</a>
 <button id="skip">skip animation</button>
 
 <script>
