@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painted Canvas</title>
+<style>
+  :root{
+    --ink:#f3ead8;
+    --gold:#d8b26a;
+    --gold-deep:#8a6a22;
+    --wall:#1a1612;
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; padding:0; min-height:100%;
+    background: var(--wall);
+    color: var(--ink);
+    font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+  }
+  body{
+    min-height:100vh;
+    overflow-x:hidden;
+    background:
+      radial-gradient(ellipse at 50% 18%, #3a3228 0%, #1c1814 42%, #0b0a08 78%);
+  }
+  #wall-grain{
+    position:fixed; inset:0; pointer-events:none; opacity:.22;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+    mix-blend-mode: overlay;
+  }
+  #skip, #nav{
+    position:fixed;
+    top:16px;
+    z-index:8;
+    color:#8a8570;
+    background:none;
+    border:1px solid #4a4636;
+    padding:6px 12px;
+    border-radius:20px;
+    font-family:inherit;
+    font-size:12px;
+    cursor:pointer;
+    opacity:.7;
+    text-decoration:none;
+    transition:opacity .2s;
+  }
+  #skip{ right:18px; }
+  #nav{ left:18px; }
+  #skip:hover, #nav:hover{ opacity:1; }
+
+  #gallery{
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding: 72px 20px 36px;
+    gap: 22px;
+  }
+
+  .hanging{
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+
+  .picture-light{
+    width: 42%;
+    max-width: 220px;
+    height: 18px;
+    margin-bottom: 10px;
+    position:relative;
+    z-index:3;
+  }
+  .fixture{
+    width:100%; height:10px;
+    background: linear-gradient(#cbb07a, #8a6a22 55%, #5c4716);
+    border-radius: 6px 6px 3px 3px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .fixture::after{
+    content:"";
+    position:absolute; left:50%; top:10px;
+    width:70%; height:8px;
+    transform:translateX(-50%);
+    background: linear-gradient(rgba(255,230,170,.55), rgba(255,210,120,0));
+    filter: blur(4px);
+  }
+  .beam{
+    position:absolute;
+    left:50%; top:16px;
+    width: 160%;
+    height: 280px;
+    transform: translateX(-50%);
+    pointer-events:none;
+    background: linear-gradient(to bottom, rgba(255,220,150,.18), rgba(255,210,140,.05) 38%, transparent 78%);
+    clip-path: polygon(28% 0, 72% 0, 100% 100%, 0 100%);
+    z-index:2;
+  }
+
+  .frame{
+    position:relative;
+    z-index:1;
+    padding: 16px;
+    background:
+      linear-gradient(145deg, #f0e0b0 0%, #c4a04a 16%, #7a5c1c 38%, #e8d48b 50%, #8a6a22 64%, #d8b26a 82%, #5c4716 100%);
+    box-shadow:
+      0 28px 70px rgba(0,0,0,.55),
+      0 2px 0 rgba(255,255,255,.18) inset,
+      0 -6px 14px rgba(0,0,0,.35) inset;
+  }
+  .liner{
+    padding: 7px;
+    background: linear-gradient(#2a1e10, #120c06);
+    box-shadow: inset 0 0 0 1px rgba(216,178,106,.25);
+  }
+  .mat{
+    padding: 14px;
+    background: #efe6d4;
+    box-shadow: inset 0 0 18px rgba(90,60,20,.12);
+  }
+  .surface{
+    position:relative;
+    width: min(72vw, 420px);
+    aspect-ratio: 2 / 3;
+    background:#1a140e;
+    overflow:hidden;
+    cursor: pointer;
+  }
+  #art{
+    display:block;
+    width:100%; height:100%;
+    object-fit: cover;
+    background:#1a140e;
+  }
+  .linen{
+    position:absolute; inset:0;
+    pointer-events:none;
+    opacity:.28;
+    mix-blend-mode: overlay;
+    background-image:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.07) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.08) 0 1px, transparent 1px 3px);
+  }
+  .varnish{
+    position:absolute; inset:0;
+    pointer-events:none;
+    background: linear-gradient(160deg, rgba(255,245,220,.16) 0%, transparent 38%, rgba(40,20,0,.18) 100%);
+  }
+  .drop-hint{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    text-align:center;
+    padding:20px;
+    color:#efe6d4;
+    background: rgba(12,10,8,.55);
+    opacity:0;
+    transition: opacity .25s;
+    font-size:15px;
+    letter-spacing:.2px;
+    pointer-events:none;
+  }
+  .surface.dragover .drop-hint,
+  .surface.show-hint .drop-hint{ opacity:1; }
+  .busy .drop-hint{ opacity:1; }
+
+  .plaque{
+    margin-top: 18px;
+    min-width: 180px;
+    max-width: 280px;
+    padding: 10px 16px 12px;
+    text-align:center;
+    background: linear-gradient(#c4a04a, #8a6a22 55%, #6e5418);
+    color:#2a1e10;
+    box-shadow: 0 8px 18px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3);
+    border-radius: 2px;
+  }
+  .plaque h1{
+    margin:0;
+    font-size:13px;
+    font-weight:normal;
+    letter-spacing:.8px;
+    text-transform:uppercase;
+  }
+  .plaque p{
+    margin:4px 0 0;
+    font-size:11px;
+    font-style:italic;
+    opacity:.85;
+  }
+
+  #message{
+    text-align:center;
+    color: var(--gold);
+    opacity:0;
+    width: 88%;
+    max-width: 520px;
+    letter-spacing:.3px;
+    transition: opacity 1.6s ease;
+  }
+  #message.show{ opacity:1; }
+  #message p{
+    font-size: clamp(14px, 2.6vw, 18px);
+    font-style: italic;
+    margin: 0 0 8px 0;
+  }
+  #message .heart{ font-size:14px; opacity:.8; }
+
+  #studio{
+    width:min(92vw, 520px);
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    justify-content:center;
+    align-items:center;
+    opacity:0;
+    transition: opacity 1.2s ease .4s;
+  }
+  #studio.show{ opacity:1; }
+  #studio button, #studio label.btn, #studio select{
+    font-family:inherit;
+    font-size:12px;
+    color:#efe6d4;
+    background: rgba(20,16,12,.55);
+    border:1px solid #4a4636;
+    border-radius:20px;
+    padding:7px 14px;
+    cursor:pointer;
+    letter-spacing:.3px;
+  }
+  #studio button:hover, #studio label.btn:hover{ border-color: var(--gold); color: var(--gold); }
+  #studio input[type=file]{ display:none; }
+  #studio .range{
+    display:flex; align-items:center; gap:8px;
+    color:#8a8570; font-size:12px;
+  }
+  #studio input[type=range]{ width:90px; accent-color: var(--gold); }
+
+  @media (max-width: 560px){
+    .surface{ width: min(86vw, 420px); }
+    .frame{ padding: 11px; }
+    .mat{ padding: 8px; }
+  }
+</style>
+</head>
+<body>
+<div id="wall-grain"></div>
+<a id="nav" href="flowers2.html">the bouquet</a>
+<button id="skip" type="button">skip animation</button>
+
+<div id="gallery">
+  <div class="hanging">
+    <div class="picture-light">
+      <div class="fixture"></div>
+      <div class="beam"></div>
+    </div>
+    <div class="frame" id="frame">
+      <div class="liner">
+        <div class="mat">
+          <div class="surface" id="surface" title="Drop a photo to paint it">
+            <canvas id="art" width="800" height="1200"></canvas>
+            <div class="linen"></div>
+            <div class="varnish"></div>
+            <div class="drop-hint" id="hint">Drop a photo here<br>to paint it onto the canvas</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="plaque">
+      <h1 id="plaqueTitle">Blooming Bouquet</h1>
+      <p id="plaqueSub">oil on canvas</p>
+    </div>
+  </div>
+
+  <div id="message">
+    <p id="msgText">Some photographs belong in a frame. This one is painted for you.</p>
+    <div class="heart">&#10084;</div>
+  </div>
+
+  <div id="studio">
+    <label class="btn">paint a photo
+      <input id="file" type="file" accept="image/*">
+    </label>
+    <select id="style" aria-label="Painting style">
+      <option value="oil">Oil</option>
+      <option value="impressionist">Impressionist</option>
+      <option value="watercolor">Watercolor</option>
+    </select>
+    <div class="range">
+      <span>brush</span>
+      <input id="brush" type="range" min="2" max="7" value="4">
+    </div>
+    <button id="download" type="button">download</button>
+    <button id="reset" type="button">original bouquet</button>
+  </div>
+</div>
+
+<script>
+/* ============ EDIT YOUR MESSAGE HERE ============ */
+const MESSAGE = "Some photographs belong in a frame. This one is painted for you.";
+const DEFAULT_ART = "assets/bouquet-oil-painting.jpg";
+/* ================================================= */
+document.getElementById('msgText').textContent = MESSAGE;
+
+const surface = document.getElementById('surface');
+const canvas = document.getElementById('art');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const hint = document.getElementById('hint');
+const fileInput = document.getElementById('file');
+const styleSel = document.getElementById('style');
+const brushEl = document.getElementById('brush');
+
+let sourceImage = null;
+let usingDefault = true;
+let paintToken = 0;
+
+function showMessage(){
+  document.getElementById('message').classList.add('show');
+  document.getElementById('studio').classList.add('show');
+}
+
+function loadImage(src){
+  return new Promise((resolve, reject)=>{
+    const img = new Image();
+    img.onload = ()=> resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function fitCanvasToImage(img){
+  const maxW = 900;
+  const maxH = 1350;
+  let w = img.naturalWidth || img.width;
+  let h = img.naturalHeight || img.height;
+  const scale = Math.min(1, maxW / w, maxH / h);
+  canvas.width = Math.max(2, Math.round(w * scale));
+  canvas.height = Math.max(2, Math.round(h * scale));
+  const imgRatio = canvas.width / canvas.height;
+  surface.style.aspectRatio = imgRatio > 1.15 ? '4 / 3' : imgRatio < 0.7 ? '2 / 3' : `${canvas.width} / ${canvas.height}`;
+}
+
+function drawPlain(img){
+  fitCanvasToImage(img);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+}
+
+const painter = new Worker(URL.createObjectURL(new Blob([`
+self.onmessage = function (e) {
+  const { src, width, height, radius, levels, id } = e.data;
+  const pixels = new Uint8ClampedArray(src);
+  const dst = new Uint8ClampedArray(pixels.length);
+  const hist = new Int32Array(levels);
+  const sumR = new Int32Array(levels);
+  const sumG = new Int32Array(levels);
+  const sumB = new Int32Array(levels);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      hist.fill(0); sumR.fill(0); sumG.fill(0); sumB.fill(0);
+      const y0 = Math.max(0, y - radius);
+      const y1 = Math.min(height - 1, y + radius);
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(width - 1, x + radius);
+      for (let ny = y0; ny <= y1; ny++) {
+        let i = (ny * width + x0) * 4;
+        for (let nx = x0; nx <= x1; nx++) {
+          const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+          const bin = Math.min(levels - 1, (((r + g + b) * levels) / 768) | 0);
+          hist[bin]++; sumR[bin] += r; sumG[bin] += g; sumB[bin] += b;
+          i += 4;
+        }
+      }
+      let maxC = 0, maxB = 0;
+      for (let k = 0; k < levels; k++) {
+        if (hist[k] > maxC) { maxC = hist[k]; maxB = k; }
+      }
+      const o = (y * width + x) * 4;
+      dst[o] = sumR[maxB] / maxC;
+      dst[o + 1] = sumG[maxB] / maxC;
+      dst[o + 2] = sumB[maxB] / maxC;
+      dst[o + 3] = 255;
+    }
+    if (y % 24 === 0) self.postMessage({ type: 'progress', y: y, height: height, id: id });
+  }
+  self.postMessage({ type: 'done', dst: dst.buffer, id: id }, [dst.buffer]);
+};
+`], { type: 'text/javascript' })));
+
+let paintJob = 0;
+function oilPaint(src, width, height, radius, levels, onProgress){
+  return new Promise((resolve)=>{
+    const id = ++paintJob;
+    const handle = (e)=>{
+      if (e.data.id !== id) return;
+      if (e.data.type === 'progress'){
+        if (onProgress) onProgress(e.data.y / e.data.height);
+        return;
+      }
+      painter.removeEventListener('message', handle);
+      resolve(new Uint8ClampedArray(e.data.dst));
+    };
+    painter.addEventListener('message', handle);
+    painter.postMessage({ src: src.buffer, width, height, radius, levels, id }, [src.buffer]);
+  });
+}
+
+function grade(data, style){
+  for (let i = 0; i < data.length; i += 4){
+    let r = data[i], g = data[i+1], b = data[i+2];
+    if (style === 'impressionist'){
+      r = Math.min(255, r * 1.12 + 8);
+      g = Math.min(255, g * 1.08 + 4);
+      b = Math.min(255, b * 0.92);
+    } else if (style === 'watercolor'){
+      r = Math.min(255, r * 1.06 + 18);
+      g = Math.min(255, g * 1.05 + 14);
+      b = Math.min(255, b * 1.04 + 10);
+    } else {
+      r = Math.min(255, r * 1.06 + 6);
+      g = Math.min(255, g * 1.02 + 2);
+      b = Math.min(255, b * 0.94);
+    }
+    data[i] = r; data[i+1] = g; data[i+2] = b;
+  }
+}
+
+function overlayLinen(){
+  const { width, height } = canvas;
+  const t = document.createElement('canvas');
+  t.width = width; t.height = height;
+  const tctx = t.getContext('2d');
+  const img = tctx.createImageData(width, height);
+  const d = img.data;
+  for (let y = 0; y < height; y++){
+    for (let x = 0; x < width; x++){
+      const weave = ((x % 3 === 0) ? 18 : 0) + ((y % 4 === 0) ? 12 : 0);
+      const n = 200 + ((x * 17 + y * 31) % 17) + weave;
+      const i = (y * width + x) * 4;
+      d[i] = d[i+1] = d[i+2] = n;
+      d[i+3] = 255;
+    }
+  }
+  tctx.putImageData(img, 0, 0);
+  ctx.save();
+  ctx.globalAlpha = 0.18;
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.drawImage(t, 0, 0);
+  ctx.restore();
+}
+
+function setBusy(on, text){
+  surface.classList.toggle('busy', on);
+  hint.innerHTML = on ? (text || 'Painting…') : 'Drop a photo here<br>to paint it onto the canvas';
+}
+
+async function paintFromImage(img, { alreadyPainted } = {}){
+  const token = ++paintToken;
+  sourceImage = img;
+  drawPlain(img);
+  if (alreadyPainted){
+    overlayLinen();
+    return;
+  }
+  setBusy(true, 'Painting…');
+  const style = styleSel.value;
+  const radius = style === 'watercolor' ? Math.max(2, (+brushEl.value) - 1) : +brushEl.value;
+  const levels = style === 'impressionist' ? 12 : style === 'watercolor' ? 22 : 16;
+  const { width, height } = canvas;
+  const src = ctx.getImageData(0, 0, width, height);
+  const pixels = new Uint8ClampedArray(src.data);
+  if (token !== paintToken) return;
+  const painted = await oilPaint(pixels, width, height, radius, levels, (p)=>{
+    setBusy(true, 'Painting… ' + Math.round(p * 100) + '%');
+  });
+  if (token !== paintToken) return;
+  grade(painted, style);
+  src.data.set(painted);
+  ctx.putImageData(src, 0, 0);
+  if (style === 'watercolor'){
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.filter = 'blur(1.4px)';
+    ctx.drawImage(canvas, 0, 0);
+    ctx.restore();
+  }
+  overlayLinen();
+  setBusy(false);
+}
+
+async function useDefault(){
+  usingDefault = true;
+  document.getElementById('plaqueTitle').textContent = 'Blooming Bouquet';
+  document.getElementById('plaqueSub').textContent = 'oil on canvas';
+  const img = await loadImage(DEFAULT_ART);
+  await paintFromImage(img, { alreadyPainted: true });
+}
+
+function titleFromFile(file){
+  const name = (file.name || 'Untitled').replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+  return name.trim() || 'Untitled';
+}
+
+async function paintFile(file){
+  if (!file || !file.type.startsWith('image/')) return;
+  usingDefault = false;
+  document.getElementById('plaqueTitle').textContent = titleFromFile(file);
+  document.getElementById('plaqueSub').textContent = styleSel.value + ' on canvas';
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(url);
+    await paintFromImage(img);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function downloadPainting(){
+  const a = document.createElement('a');
+  a.download = (usingDefault ? 'blooming-bouquet' : 'painted-canvas') + '.jpg';
+  a.href = canvas.toDataURL('image/jpeg', 0.92);
+  a.click();
+}
+
+surface.addEventListener('click', ()=> fileInput.click());
+fileInput.addEventListener('change', e=>{
+  const f = e.target.files && e.target.files[0];
+  if (f) paintFile(f);
+  fileInput.value = '';
+});
+
+['dragenter','dragover'].forEach(ev=>{
+  surface.addEventListener(ev, e=>{ e.preventDefault(); surface.classList.add('dragover'); });
+  document.addEventListener(ev, e=> e.preventDefault());
+});
+['dragleave','drop'].forEach(ev=>{
+  surface.addEventListener(ev, e=>{ e.preventDefault(); surface.classList.remove('dragover'); });
+});
+surface.addEventListener('drop', e=>{
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) paintFile(f);
+});
+
+styleSel.addEventListener('change', ()=>{
+  if (!usingDefault && sourceImage){
+    document.getElementById('plaqueSub').textContent = styleSel.value + ' on canvas';
+    paintFromImage(sourceImage);
+  }
+});
+brushEl.addEventListener('change', ()=>{
+  if (!usingDefault && sourceImage) paintFromImage(sourceImage);
+});
+document.getElementById('download').addEventListener('click', downloadPainting);
+document.getElementById('reset').addEventListener('click', useDefault);
+
+let shown = false;
+function reveal(){
+  if (shown) return;
+  shown = true;
+  showMessage();
+}
+const msgTimer = setTimeout(reveal, 1400);
+document.getElementById('skip').addEventListener('click', ()=>{
+  clearTimeout(msgTimer);
+  reveal();
+});
+
+surface.classList.add('show-hint');
+useDefault().then(()=>{
+  setTimeout(()=> surface.classList.remove('show-hint'), 2600);
+}).catch(()=>{
+  hint.textContent = 'Could not load the painting. Drop a photo to begin.';
+  surface.classList.add('show-hint');
+  reveal();
+});
+</script>
+</body>
+</html>
